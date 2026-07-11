@@ -163,7 +163,7 @@ function ApprovalResponseContent() {
         <p className="text-xs text-slate-400">Mã yêu cầu: #{shortCode(bookingId)}</p>
         <p className="text-sm text-slate-500 mt-4 leading-relaxed">
           Anh/chị đang duyệt cấp {level} cho yêu cầu sử dụng xe. Sau khi xác nhận,
-          {level === 3
+          {Number(level) === 3
             ? ' hệ thống sẽ thông báo Phòng Tổng Hợp phân bổ tài xế.'
             : ` yêu cầu sẽ chuyển sang cấp ${Number(level) + 1} để duyệt tiếp.`}
         </p>
