@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { X, Search, User } from 'lucide-react';
 import { createBookingFromDashboard } from '@/lib/actions';
+import { StaffAutocomplete } from './staff-autocomplete';
 
 interface StaffMember {
   name: string;
@@ -267,12 +268,14 @@ export function CreateBookingModal({ onClose, onCreated, staffList }: Props) {
                 <input type="number" min={1} value={form.passenger_count} onChange={e => set('passenger_count', parseInt(e.target.value) || 1)}
                   className="w-full px-4 py-3.5 rounded-xl border border-slate-300 text-base focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1.5">NV phụ trách</label>
-                <input value={form.staff_in_charge} onChange={e => set('staff_in_charge', e.target.value)}
-                  placeholder="Tên nhân viên"
-                  className="w-full px-4 py-3.5 rounded-xl border border-slate-300 text-base focus:ring-2 focus:ring-blue-500 outline-none" />
-              </div>
+              <StaffAutocomplete
+                label="NV phụ trách"
+                value={form.staff_in_charge}
+                staffList={staffList}
+                onChange={name => set('staff_in_charge', name)}
+                placeholder="Chọn từ danh sách nhân sự"
+                warnOnUnmatched
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

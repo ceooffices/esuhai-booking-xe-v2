@@ -75,12 +75,14 @@ export function DriversClient({ drivers, tripCounts }: Props) {
     setLoading(false);
     if (result.error) {
       setToast('Lỗi: ' + result.error);
-    } else {
-      setToast(editId ? 'Đã cập nhật tài xế' : 'Đã thêm tài xế mới');
-      setShowForm(false);
-      startTransition(() => router.refresh());
+      setTimeout(() => setToast(null), 3000);
+      return;
     }
-    setTimeout(() => setToast(null), 3000);
+    const warning = 'warning' in result ? result.warning : undefined;
+    setToast(warning || (editId ? 'Đã cập nhật tài xế' : 'Đã thêm tài xế mới'));
+    setShowForm(false);
+    startTransition(() => router.refresh());
+    setTimeout(() => setToast(null), warning ? 6000 : 3000);
   }
 
   return (
@@ -161,9 +163,14 @@ export function DriversClient({ drivers, tripCounts }: Props) {
                     className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Email <span className="text-red-500">*</span>
+                  </label>
                   <input type="email" value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))}
+                    required pattern="[^\s@]+@esuhai\.com" placeholder="ten@esuhai.com"
+                    title="Bắt buộc — email @esuhai.com để hệ thống gửi lịch phân công"
                     className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <p className="mt-1 text-xs text-slate-400">Bắt buộc — hệ thống gửi lịch phân công qua email này (@esuhai.com)</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">

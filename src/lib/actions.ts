@@ -11,6 +11,7 @@ import {
 import { verifyEvalToken } from '@/lib/tokens';
 import { requireManagerRole } from '@/lib/auth';
 import { lookupStaffByEmail } from '@/lib/staff';
+import { upsertStaffMirror, validateDriverEmail } from '@/lib/staff-mirror';
 import {
   collectRecipients,
   getBookingEmailData,
@@ -387,10 +388,17 @@ export async function saveDriver(id: string | null, data: {
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Không có quyền' };
   }
+
+  // L1 — email bắt buộc + phải là @esuhai.com. Không có email hợp lệ thì
+  // lúc phân công sẽ fail và TX không nhận được lịch qua email.
+  const emailError = validateDriverEmail(data.email);
+  if (emailError) return { error: emailError };
+  const email = data.email.trim();
+
   const supabase = createAdminClient();
   const payload = {
-    full_name: data.full_name, phone: data.phone,
-    email: data.email || null, license_type: data.license_type,
+    full_name: data.full_name.trim(), phone: data.phone,
+    email, license_type: data.license_type,
     license_issued_place: data.license_issued_place || null,
     vehicle_types_can_drive: data.vehicle_types_can_drive,
     is_available: data.is_available,
@@ -403,6 +411,28 @@ export async function saveDriver(id: string | null, data: {
     const { error } = await supabase.from('drivers').insert(payload);
     if (error) return { error: error.message };
   }
+
+  // L2 — mirror sang bảng `staff` để lookupStaffByName / staffList nhận
+  // diện TX (mail NV phụ trách). Best-effort: TX đã lưu thành công rồi,
+  // nếu mirror lỗi thì trả cảnh báo (không chặn) — sync-drivers-to-staff.ts
+  // có thể vá lại sau.
+  try {
+    const mirror = await upsertStaffMirror(supabase, payload.full_name, email);
+    if (mirror.error) {
+      console.error('[saveDriver] staff mirror error:', mirror.error);
+      return {
+        success: true,
+        warning: 'Đã lưu tài xế nhưng chưa đồng bộ được vào danh bạ nhân sự (staff). Nếu NV phụ trách không nhận email, chạy script sync-drivers-to-staff.',
+      };
+    }
+  } catch (e) {
+    console.error('[saveDriver] staff mirror exception:', e);
+    return {
+      success: true,
+      warning: 'Đã lưu tài xế nhưng chưa đồng bộ được vào danh bạ nhân sự (staff). Nếu NV phụ trách không nhận email, chạy script sync-drivers-to-staff.',
+    };
+  }
+
   return { success: true };
 }
 
