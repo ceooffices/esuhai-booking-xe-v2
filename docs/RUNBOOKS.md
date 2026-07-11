@@ -23,6 +23,7 @@
 | 5 | KPI cứng paste vào Form 4 | Hằng tuần (T6 16:00) | Phòng Tổng vụ *(sau Block C)* |
 | 6 | Verify Supabase rate limit | Sau setup + mỗi quý | Admin *(sau Block F.9)* |
 | 7 | Cập nhật danh sách Manager | Mỗi tháng | Admin |
+| 8 | Thêm tài xế mới — quy trình tự động | Mỗi lần thêm TX | Quản lý / Phòng Tổng Hợp |
 
 > §5 + §6 sẽ chi tiết hoá khi Block C (KPI API) và Block F.9 (rate limit
 > verification) hoàn thành. Hiện tại §5/§6 là placeholder để track lineage.
@@ -354,6 +355,89 @@ Sau rà soát:
 1. Cập nhật `docs/ONBOARDING.md` §7 với danh sách mới
 2. Commit với message `docs: cập nhật danh sách Manager YYYY-MM`
 3. Verify deploy preview → prod
+
+---
+
+## 8. Thêm tài xế mới — quy trình tự động
+
+**Cadence:** mỗi lần có TX mới (hoặc sửa TX cũ). **Không cần chạy SQL / Supabase tay.**
+
+> **Bối cảnh (OPS-1):** Trước đây thêm TX qua dashboard chỉ ghi bảng `drivers`,
+> KHÔNG đồng bộ `staff` → khi TX đứng vai "NV phụ trách", `lookupStaffByName`
+> trả null → **mail NV phụ trách fail im lặng**. Nay `saveDriver` tự mirror
+> sang `staff` + bắt buộc email @esuhai.com.
+
+### 8.1 Thêm / sửa TX (chỉ dùng dashboard)
+
+1. Đăng nhập → vào `/drivers` → **Thêm tài xế** (hoặc ✏️ để sửa).
+2. Nhập **Họ tên**, **SĐT**, **Email `@esuhai.com` (BẮT BUỘC)**, loại bằng, loại xe.
+   - Email bỏ trống hoặc sai domain → form chặn, không lưu.
+3. Bấm **Thêm tài xế / Cập nhật**.
+   - Hệ thống tự tạo/cập nhật row `staff` khớp email (department = `Ban Tài xế`).
+   - Nếu hiện toast cảnh báo "chưa đồng bộ được vào danh bạ nhân sự" → xem §8.4.
+
+### 8.2 Verify đồng bộ (chỉ READ — KHÔNG INSERT tay)
+
+Supabase SQL Editor:
+
+```sql
+SELECT d.full_name AS driver_name, d.email AS driver_email,
+       s.name AS staff_name, s.email AS staff_email
+FROM drivers d
+LEFT JOIN staff s ON LOWER(s.email) = LOWER(d.email)
+WHERE LOWER(d.email) = 'tuannq@esuhai.com';  -- đổi email cần kiểm
+```
+
+- **Đạt:** có 1 row, cột `staff_email` KHÔNG null (drivers ↔ staff khớp).
+- **Không đạt:** `staff_email` null → chạy backfill §8.4.
+
+### 8.3 Chọn NV phụ trách khi tạo yêu cầu
+
+- Trong modal **Tạo yêu cầu mới**, ô **NV phụ trách** là **autocomplete** — gõ
+  tên rồi **chọn từ dropdown** để tên khớp `staff.name` chính xác.
+- Gõ tay tên không khớp → hiện **cảnh báo vàng**; vẫn lưu được nhưng NV phụ
+  trách có thể KHÔNG nhận email xác nhận. **Luôn chọn từ danh sách.**
+
+### 8.4 Backfill TX cũ / lỗi đồng bộ (script)
+
+Chạy từ thư mục gốc repo (cần `.env.local` có `NEXT_PUBLIC_SUPABASE_URL` +
+`SUPABASE_SERVICE_ROLE_KEY`):
+
+```bash
+npx tsx scripts/sync-drivers-to-staff.ts           # DRY-RUN — chỉ xem, không ghi
+npx tsx scripts/sync-drivers-to-staff.ts --apply   # GHI staff cho mọi driver có email
+```
+
+- Idempotent — chạy lại an toàn, không tạo trùng.
+- Chạy `--apply` 1 lần sau deploy để vá TX cũ thiếu `staff`.
+- Script bỏ qua driver email trống / không phải `@esuhai.com` (đã in cảnh báo).
+
+### 8.5 Troubleshooting — NV phụ trách / tài xế không nhận email
+
+**Bước 1 — Kiểm `email_logs` của booking:**
+
+```sql
+SELECT email_type, recipient, success, error, created_at
+FROM email_logs WHERE booking_id = '<booking_id>' ORDER BY created_at;
+```
+
+Thiếu `confirm_staff` → NV phụ trách không lookup được (tên lệch, hoặc TX/NV chưa có trong `staff`).
+
+**Bước 2 — Kiểm NV phụ trách có khớp `staff.name` không:**
+
+```sql
+SELECT b.staff_in_charge, s.name, s.email
+FROM bookings b LEFT JOIN staff s
+  ON LOWER(TRIM(s.name)) = LOWER(TRIM(b.staff_in_charge))
+WHERE b.id = '<booking_id>';
+```
+
+`s.email` null → tên lệch: sửa booking chọn lại từ dropdown, hoặc bổ sung staff qua UI / backfill (§8.4).
+
+**Bước 3 — TX không nhận mail phân công:** kiểm `drivers.email` có đúng `@esuhai.com`; sửa qua `/drivers`.
+
+> **Lưu ý:** Không cần tạo Supabase Auth cho tài xế — TX xác nhận chuyến qua
+> link HMAC trong email, không đăng nhập dashboard.
 
 ---
 
